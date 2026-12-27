@@ -1,0 +1,101 @@
+name: APK
+# Fabrique l'APK pour Quest à chaque envoi sur main, puis le range dans Releases.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT: 4.7.2-stable
+  GODOT_DIR: 4.7.2.stable
+  VENDORS: 5.2.1-stable
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+
+      - name: Godot, modèles d'export et plugin Quest
+        run: |
+          set -e
+          base=https://github.com/godotengine/godot-builds/releases/download/$GODOT
+          curl -fsSL -o godot.zip $base/Godot_v${GODOT}_linux.x86_64.zip
+          curl -fsSL -o templates.tpz $base/Godot_v${GODOT}_export_templates.tpz
+          curl -fsSL -o vendors.zip https://github.com/GodotVR/godot_openxr_vendors/releases/download/$VENDORS/godotopenxrvendorsaddon.zip
+          unzip -q godot.zip && sudo mv Godot_v${GODOT}_linux.x86_64 /usr/local/bin/godot && sudo chmod +x /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates && unzip -q templates.tpz && mv templates ~/.local/share/godot/export_templates/$GODOT_DIR
+          unzip -q vendors.zip -d vendors && mkdir -p jeu/addons && cp -r vendors/asset/addons/godotopenxrvendors jeu/addons/
+          rm -f godot.zip templates.tpz vendors.zip
+
+      - name: Réglages Android
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.1.0" > /dev/null || true
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+
+      - name: Import du projet
+        run: godot --headless --path jeu --import 2>&1 | tee import.log | tail -30
+
+      - name: Clé de signature
+        # Secret CLE_APK (keystore en base64) si présent, sinon clé jetable : il faudra désinstaller avant de mettre à jour.
+        env: { CLE_APK: "${{ secrets.CLE_APK }}" }
+        run: |
+          if [ -n "$CLE_APK" ]; then echo "$CLE_APK" | base64 -d > "$RUNNER_TEMP/cle.keystore"
+          else keytool -genkeypair -keystore "$RUNNER_TEMP/cle.keystore" -alias jeu -keyalg RSA -keysize 2048 -validity 10000 -storepass boulomatic -keypass boulomatic -dname "CN=Jeu"; fi
+
+      - name: Construction de l'APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/cle.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: jeu
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: boulomatic
+        run: |
+          set -o pipefail
+          mkdir -p jeu/build
+          godot --headless --path jeu --install-android-build-template --export-release Quest build/boulomatic.apk 2>&1 | tee export.log | tail -80
+          test -s jeu/build/boulomatic.apk
+          $ANDROID_HOME/build-tools/36.1.0/aapt2 dump badging jeu/build/boulomatic.apk | head -30 | tee infos.txt
+          $ANDROID_HOME/build-tools/36.1.0/aapt2 dump xmltree --file AndroidManifest.xml jeu/build/boulomatic.apk > manifeste.txt
+          grep -iE "oculus|handtracking|vr" manifeste.txt | head -40
+          $ANDROID_HOME/build-tools/36.1.0/apksigner verify --print-certs jeu/build/boulomatic.apk
+          unzip -l jeu/build/boulomatic.apk | grep -E "\.so|openxr" | tee -a infos.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boulomatic
+          path: |
+            jeu/build/boulomatic.apk
+            export.log
+            infos.txt
+            manifeste.txt
+
+      - name: Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete derniere --yes --cleanup-tag || true
+          gh release create derniere jeu/build/boulomatic.apk --title "Boulomatic (dernière version)" --notes "Installe boulomatic.apk sur ton Quest avec SideQuest, Meta Quest Developer Hub ou adb install -r boulomatic.apk."
+
+      - name: Journal
+        # Résultat lisible sans être connecté : branche "journal".
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/j" && cd "$RUNNER_TEMP/j"
+          cp $GITHUB_WORKSPACE/{export.log,import.log,infos.txt,manifeste.txt} . 2>/dev/null || true
+          echo "${{ job.status }} ${{ github.sha }} $(date -u +%FT%TZ)" > statut.txt
+          git init -q -b journal && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "journal"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" journal
