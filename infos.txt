@@ -1,0 +1,37 @@
+package: name='fr.lololegeek.boulomatic' versionCode='1' versionName='1.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+install-location:'auto'
+minSdkVersion:'29'
+targetSdkVersion:'34'
+uses-permission: name='com.oculus.permission.EYE_TRACKING'
+uses-permission: name='com.oculus.permission.HAND_TRACKING'
+uses-permission: name='org.khronos.openxr.permission.OPENXR'
+uses-permission: name='org.khronos.openxr.permission.OPENXR_SYSTEM'
+application-label:'Boulomatic'
+application-label-af:'Boulomatic'
+application-label-am:'Boulomatic'
+application-label-ar:'Boulomatic'
+application-label-as:'Boulomatic'
+application-label-az:'Boulomatic'
+application-label-be:'Boulomatic'
+application-label-bg:'Boulomatic'
+application-label-bn:'Boulomatic'
+application-label-bs:'Boulomatic'
+application-label-ca:'Boulomatic'
+application-label-cs:'Boulomatic'
+application-label-da:'Boulomatic'
+application-label-de:'Boulomatic'
+application-label-el:'Boulomatic'
+application-label-en:'Boulomatic'
+application-label-en-AU:'Boulomatic'
+application-label-en-CA:'Boulomatic'
+application-label-en-GB:'Boulomatic'
+application-label-en-IN:'Boulomatic'
+application-label-en-XC:'Boulomatic'
+application-label-es:'Boulomatic'
+  1374336  1981-01-01 01:01   lib/arm64-v8a/libc++_shared.so
+ 71114944  1981-01-01 01:01   lib/arm64-v8a/libgodot_android.so
+  2570488  1981-01-01 01:01   lib/arm64-v8a/libgodotopenxrvendors.so
+  1656736  1981-01-01 01:01   lib/arm64-v8a/libopenxr_loader.so
+    24415  1981-01-01 01:01   assets/.godot/exported/133200997/export-a9d757fdde490682a87dc1ad8c7d3357-openxr_action_map.res
+     1520  1981-01-01 01:01   assets/addons/godotopenxrvendors/plugin.gdextension
+      110  1981-01-01 01:01   assets/openxr_action_map.tres.remap
